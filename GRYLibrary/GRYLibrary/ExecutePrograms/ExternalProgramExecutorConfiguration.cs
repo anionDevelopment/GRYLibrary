@@ -1,4 +1,5 @@
 using GRYLibrary.Core.ExecutePrograms.WaitingStates;
+using System.Collections.Generic;
 using System.Text;
 
 namespace GRYLibrary.Core.ExecutePrograms
@@ -6,6 +7,14 @@ namespace GRYLibrary.Core.ExecutePrograms
     public class ExternalProgramExecutorConfiguration
     {
         public string Program { get; set; }
+
+        /// <summary>
+        /// Environment-variables which are applied to the started child-process on top of the inherited environment: each
+        /// entry defines a new environment-variable for the child-process or overrides an inherited one with the same
+        /// name. Environment-variables which are not listed here stay inherited from the executor's process unchanged.
+        /// An empty map (the default) leaves the child-process's environment exactly as inherited.
+        /// </summary>
+        public IDictionary<string, string> EnvironmentVariables { get; set; } = new Dictionary<string, string>();
 
         public string Argument { get; set; } = string.Empty;
         public bool ArgumentIsBase64Encoded { get; set; } = false;

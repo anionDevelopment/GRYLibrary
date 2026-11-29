@@ -1,8 +1,8 @@
 using System;
-using System.Collections;
 using System.Collections.Generic;
 using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
+using System.Threading;
 
 namespace GRYLibrary.Core.ExecutePrograms.Detached
 {
@@ -23,12 +23,19 @@ namespace GRYLibrary.Core.ExecutePrograms.Detached
         private const short PosixSpawnSetsidLinux = 0x0080;
         private const short PosixSpawnSetsidMacOs = 0x0400;
         private const int NativeStructureBufferSize = 1024;
+        private const string NullDevice = "/dev/null";
+        private const int OpenReadOnly = 0;
+        private const int OpenWriteOnly = 1;
+        private const int StandardInputFileDescriptor = 0;
+        private const int StandardOutputFileDescriptor = 1;
+        private const int StandardErrorFileDescriptor = 2;
 
-        public int StartDetached(string program, string argument, string workingDirectory, bool createWindow)
+        public int StartDetached(string program, string argument, string workingDirectory, bool createWindow, IReadOnlyDictionary<string, string> additionalEnvironmentVariables)
         {
             short setsidFlag = RuntimeInformation.IsOSPlatform(OSPlatform.OSX) ? PosixSpawnSetsidMacOs : PosixSpawnSetsidLinux;
-            string[] argumentVector = BuildArgumentVector(program, argument);
-            string[] environmentVector = BuildEnvironmentVector();
+            // The vectors are marshalled manually because the runtime can not marshal a string-array with UTF-8-elements.
+            IntPtr[] argumentVector = ToNullTerminatedUtf8Vector(BuildArgumentVector(program, argument));
+            IntPtr[] environmentVector = ToNullTerminatedUtf8Vector(BuildEnvironmentVector(additionalEnvironmentVariables));
             IntPtr attributes = Marshal.AllocHGlobal(NativeStructureBufferSize);
             IntPtr fileActions = Marshal.AllocHGlobal(NativeStructureBufferSize);
             try
@@ -42,8 +49,13 @@ namespace GRYLibrary.Core.ExecutePrograms.Detached
                     CheckNativeResult(UnixSpawnNativeMethods.PosixSpawnFileActionsInitialize(fileActions), nameof(UnixSpawnNativeMethods.PosixSpawnFileActionsInitialize), program);
                     try
                     {
+                        // The detached process must not keep the standard-streams of the current process open.
+                        CheckNativeResult(UnixSpawnNativeMethods.PosixSpawnFileActionsAddOpen(fileActions, StandardInputFileDescriptor, NullDevice, OpenReadOnly, 0), nameof(UnixSpawnNativeMethods.PosixSpawnFileActionsAddOpen), program);
+                        CheckNativeResult(UnixSpawnNativeMethods.PosixSpawnFileActionsAddOpen(fileActions, StandardOutputFileDescriptor, NullDevice, OpenWriteOnly, 0), nameof(UnixSpawnNativeMethods.PosixSpawnFileActionsAddOpen), program);
+                        CheckNativeResult(UnixSpawnNativeMethods.PosixSpawnFileActionsAddOpen(fileActions, StandardErrorFileDescriptor, NullDevice, OpenWriteOnly, 0), nameof(UnixSpawnNativeMethods.PosixSpawnFileActionsAddOpen), program);
                         CheckNativeResult(UnixSpawnNativeMethods.PosixSpawnFileActionsAddChangeDirectory(fileActions, workingDirectory), nameof(UnixSpawnNativeMethods.PosixSpawnFileActionsAddChangeDirectory), program);
                         CheckNativeResult(UnixSpawnNativeMethods.PosixSpawn(out int processId, program, fileActions, attributes, argumentVector, environmentVector), nameof(UnixSpawnNativeMethods.PosixSpawn), program);
+                        StartReaping(processId);
                         return processId;
                     }
                     finally
@@ -60,29 +72,73 @@ namespace GRYLibrary.Core.ExecutePrograms.Detached
             {
                 Marshal.FreeHGlobal(fileActions);
                 Marshal.FreeHGlobal(attributes);
+                FreeVector(environmentVector);
+                FreeVector(argumentVector);
             }
         }
 
-        private static string[] BuildArgumentVector(string program, string argument)
+        /// <summary>
+        /// Waits in the background until the started process ended and then collects its exit-status.
+        /// </summary>
+        /// <remarks>
+        /// <c>posix_spawn</c> creates a child-process of the current process. Without collecting its exit-status the ended
+        /// process would stay as zombie-process until the current process ends, and a zombie-process can not be
+        /// distinguished from a running process by its process-id. The thread is a background-thread so that it never keeps
+        /// the current process alive; when the current process ends then the started process is adopted by the init-process.
+        /// </remarks>
+        private static void StartReaping(int processId)
+        {
+            Thread reaper = new(() => UnixSpawnNativeMethods.WaitForProcess(processId, out int _, 0))
+            {
+                IsBackground = true,
+                Name = $"Reaper for detached process {processId}",
+            };
+            reaper.Start();
+        }
+
+        private static List<string> BuildArgumentVector(string program, string argument)
         {
             List<string> argumentVector = new() { program };
             foreach (string singleArgument in CommandLineArgumentParser.Parse(argument))
             {
                 argumentVector.Add(singleArgument);
             }
-            argumentVector.Add(null); // posix_spawn requires a null-terminated argument-vector.
-            return argumentVector.ToArray();
+            return argumentVector;
         }
 
-        private static string[] BuildEnvironmentVector()
+        private static List<string> BuildEnvironmentVector(IReadOnlyDictionary<string, string> additionalEnvironmentVariables)
         {
+            // On unix-based operating-systems environment-variable names are case-sensitive.
+            IDictionary<string, string> mergedEnvironment = EnvironmentVariableMerger.MergeWithCurrentEnvironment(additionalEnvironmentVariables, caseInsensitiveNames: false);
             List<string> environmentVector = new();
-            foreach (DictionaryEntry environmentVariable in Environment.GetEnvironmentVariables())
+            foreach (KeyValuePair<string, string> environmentVariable in mergedEnvironment)
             {
                 environmentVector.Add($"{environmentVariable.Key}={environmentVariable.Value}");
             }
-            environmentVector.Add(null); // posix_spawn requires a null-terminated environment-vector.
-            return environmentVector.ToArray();
+            return environmentVector;
+        }
+
+        /// <remarks>
+        /// <c>posix_spawn</c> requires null-terminated vectors, so the last element of the result is <see cref="IntPtr.Zero"/>.
+        /// The elements of the result must be freed using <see cref="FreeVector"/>.
+        /// </remarks>
+        private static IntPtr[] ToNullTerminatedUtf8Vector(List<string> values)
+        {
+            IntPtr[] result = new IntPtr[values.Count + 1];
+            for (int index = 0; index < values.Count; index++)
+            {
+                result[index] = Marshal.StringToCoTaskMemUTF8(values[index]);
+            }
+            result[values.Count] = IntPtr.Zero;
+            return result;
+        }
+
+        private static void FreeVector(IntPtr[] vector)
+        {
+            foreach (IntPtr element in vector)
+            {
+                Marshal.FreeCoTaskMem(element);
+            }
         }
 
         private static void CheckNativeResult(int nativeResult, string nativeFunctionName, string program)

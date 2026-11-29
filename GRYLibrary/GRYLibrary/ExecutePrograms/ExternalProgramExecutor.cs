@@ -136,7 +136,8 @@ namespace GRYLibrary.Core.ExecutePrograms
             try
             {
                 IDetachedProcessStarter starter = DetachedProcessStarter.GetForCurrentPlatform();
-                this.ProcessId = starter.StartDetached(this.Configuration.Program, this.Configuration.Argument, this.Configuration.WorkingDirectory, this.Configuration.CreateWindow);
+                IReadOnlyDictionary<string, string> additionalEnvironmentVariables = new Dictionary<string, string>(this.Configuration.EnvironmentVariables);
+                this.ProcessId = starter.StartDetached(this.Configuration.Program, this.Configuration.Argument, this.Configuration.WorkingDirectory, this.Configuration.CreateWindow, additionalEnvironmentVariables);
                 this._Running = false;
                 if (this.Configuration.Verbosity != Verbosity.Quiet)
                 {
@@ -373,6 +374,10 @@ namespace GRYLibrary.Core.ExecutePrograms
                     StandardErrorEncoding = this.Configuration.RedirectStandardError ? this.Configuration.EncodingOfStandardInputAndStandardOutput : default,
                     CreateNoWindow = !this.Configuration.CreateWindow,
                 };
+                foreach (KeyValuePair<string, string> environmentVariable in this.Configuration.EnvironmentVariables)
+                {
+                    StartInfo.Environment[environmentVariable.Key] = environmentVariable.Value;
+                }
 
                 if (this.Configuration.User != null)
                 {
@@ -866,9 +871,9 @@ namespace GRYLibrary.Core.ExecutePrograms
         }
 
         /// <remarks>
-        /// An object of this type owns the program which it executed, so this ends that program if it is still running,
-        /// see <see cref="Terminate"/>. A program which is supposed to outlive the object which executed it must
-        /// therefore not be executed by an object which is disposed.
+        /// An object of this type owns the program which it executed synchronously or asynchronously (not detached), so
+        /// this ends that program if it is still running, see <see cref="Terminate"/>. A program which was executed
+        /// detached (<see cref="RunAsynchronously.RunDetached"/>) is not owned by this object and keeps running.
         /// </remarks>
         public void Dispose()
         {

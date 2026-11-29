@@ -8,7 +8,7 @@
 
 - [x] 2.1 Add internal abstraction `IDetachedProcessStarter` (input: resolved program, argument, working-directory; output: process-id) and a platform-selecting factory using `RuntimeInformation.IsOSPlatform`; verify a unit-test resolves the correct implementation per current platform.
 - [x] 2.2 Implement `WindowsDetachedProcessStarter` via P/Invoke `CreateProcessW` with `DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP | CREATE_BREAKAWAY_FROM_JOB` (`CREATE_NO_WINDOW` is omitted because Win32 ignores it together with `DETACHED_PROCESS`), retrying once without `CREATE_BREAKAWAY_FROM_JOB` on `ERROR_ACCESS_DENIED`; verify on Windows that a started process has a valid process-id and runs detached. (Verified: detached integration-tests pass on Windows.)
-- [ ] 2.3 Implement `UnixDetachedProcessStarter` via P/Invoke libc `posix_spawn` with `POSIX_SPAWN_SETSID` (flag value `0x80` on Linux, `0x400` on macOS); verify on Linux/macOS that the started process is a session-leader and detached from the starter's process-group. (Code implemented; runtime-verification on Linux/macOS still pending because the development-machine is Windows.)
+- [ ] 2.3 Implement `UnixDetachedProcessStarter` via P/Invoke libc `posix_spawn` with `POSIX_SPAWN_SETSID` (flag value `0x80` on Linux, `0x400` on macOS); verify on Linux/macOS that the started process is a session-leader and detached from the starter's process-group. (Code implemented; verified on Linux on 2026-11-28 by the testcases of the detached execution in the container-based pipeline-run; runtime-verification on macOS still pending.)
 - [x] 2.4 Verify argument/working-directory quoting (spaces and embedded quotes) in the native starters with per-platform tests. (`CommandLineArgumentParser` unit-tests pass on Windows.)
 
 ## 3. Detached start-path in `ExternalProgramExecutor`
@@ -24,7 +24,7 @@
 
 ## 5. Full verification
 
-- [ ] 5.1 Run the repository's build-, test- and linting-pipeline and verify all specs for `external-program-execution` are satisfied and all tests are green.
+- [x] 5.1 Run the repository's build-, test- and linting-pipeline and verify all specs for `external-program-execution` are satisfied and all tests are green. (Pipeline-run `scbuildcodeunits -c -m` succeeded on 2026-11-28; the runtime-verification on macOS of task 2.3 is still pending.)
 
 ## Workflow follow-up
 

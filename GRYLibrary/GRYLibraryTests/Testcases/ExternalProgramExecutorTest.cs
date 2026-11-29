@@ -343,6 +343,7 @@ namespace GRYLibrary.Tests.Testcases
                 Assert.Throws<InvalidOperationException>(() => _ = externalProgramExecutor.AllStdOutLines);
                 Assert.Throws<InvalidOperationException>(() => _ = externalProgramExecutor.AllStdErrLines);
                 Assert.Throws<InvalidOperationException>(() => _ = externalProgramExecutor.ExecutionDuration);
+                Assert.Throws<InvalidOperationException>(() => _ = externalProgramExecutor.ProcessWasAbortedDueToTimeout);
             }
             finally
             {
@@ -386,6 +387,135 @@ namespace GRYLibrary.Tests.Testcases
 
             //act and assert
             Assert.Throws<ArgumentException>(externalProgramExecutor.Run);
+        }
+
+        [TestMethod]
+        [TestProperty(nameof(GRYLibrary.Core.Misc.TestKind), nameof(GRYLibrary.Core.Misc.TestKind.IntegrationTest))]
+        public void TestSynchronousExecutionPassesDefinedEnvironmentVariableToTheChildProcess()
+        {
+            //arrange
+            bool isWindows = System.OperatingSystem.IsWindows();
+            string program = isWindows ? "cmd" : "sh";
+            string argument = isWindows ? "/c echo %MYENVVAR%" : "-c \"echo $MYENVVAR\"";
+            ExternalProgramExecutor externalProgramExecutor = new(new ExternalProgramExecutorConfiguration()
+            {
+                Program = program,
+                Argument = argument,
+                EnvironmentVariables = new Dictionary<string, string>() { { "MYENVVAR", "injected_value_123" } },
+            });
+
+            //act
+            externalProgramExecutor.Run();
+
+            //assert
+            Assert.AreEqual(0, externalProgramExecutor.ExitCode);
+            Assert.AreEqual("injected_value_123", externalProgramExecutor.AllStdOutLines.Single());
+        }
+
+        [TestMethod]
+        [TestProperty(nameof(GRYLibrary.Core.Misc.TestKind), nameof(GRYLibrary.Core.Misc.TestKind.IntegrationTest))]
+        public void TestSynchronousExecutionKeepsInheritedEnvironmentVariableWhichIsNotDefined()
+        {
+            //arrange
+            string variableName = $"GRYLIBRARYTEST_INHERITED_{Guid.NewGuid():N}";
+            System.Environment.SetEnvironmentVariable(variableName, "inherited_value");
+            try
+            {
+                ExternalProgramExecutor externalProgramExecutor = new(CreateConfigurationWhichPrintsEnvironmentVariable(variableName));
+                externalProgramExecutor.Configuration.EnvironmentVariables = new Dictionary<string, string>() { { "MYENVVAR", "injected_value_123" } };
+
+                //act
+                externalProgramExecutor.Run();
+
+                //assert
+                Assert.AreEqual(0, externalProgramExecutor.ExitCode);
+                Assert.AreEqual("inherited_value", externalProgramExecutor.AllStdOutLines.Single());
+            }
+            finally
+            {
+                System.Environment.SetEnvironmentVariable(variableName, null);
+            }
+        }
+
+        [TestMethod]
+        [TestProperty(nameof(GRYLibrary.Core.Misc.TestKind), nameof(GRYLibrary.Core.Misc.TestKind.IntegrationTest))]
+        public void TestSynchronousExecutionOverridesInheritedEnvironmentVariableWithDefinedValue()
+        {
+            //arrange
+            string variableName = $"GRYLIBRARYTEST_OVERRIDDEN_{Guid.NewGuid():N}";
+            System.Environment.SetEnvironmentVariable(variableName, "inherited_value");
+            try
+            {
+                ExternalProgramExecutor externalProgramExecutor = new(CreateConfigurationWhichPrintsEnvironmentVariable(variableName));
+                externalProgramExecutor.Configuration.EnvironmentVariables = new Dictionary<string, string>() { { variableName, "overridden_value" } };
+
+                //act
+                externalProgramExecutor.Run();
+
+                //assert
+                Assert.AreEqual(0, externalProgramExecutor.ExitCode);
+                Assert.AreEqual("overridden_value", externalProgramExecutor.AllStdOutLines.Single());
+            }
+            finally
+            {
+                System.Environment.SetEnvironmentVariable(variableName, null);
+            }
+        }
+
+        [TestMethod]
+        [TestProperty(nameof(GRYLibrary.Core.Misc.TestKind), nameof(GRYLibrary.Core.Misc.TestKind.IntegrationTest))]
+        public void TestAsynchronousExecutionPassesDefinedEnvironmentVariableToTheChildProcess()
+        {
+            //arrange
+            ExternalProgramExecutor externalProgramExecutor = new(CreateConfigurationWhichPrintsEnvironmentVariable("MYENVVAR"));
+            externalProgramExecutor.Configuration.EnvironmentVariables = new Dictionary<string, string>() { { "MYENVVAR", "async_env_value" } };
+            externalProgramExecutor.Configuration.WaitingState = new RunAsynchronously();
+
+            //act
+            externalProgramExecutor.Run();
+            externalProgramExecutor.WaitUntilTerminated();
+
+            //assert
+            Assert.AreEqual(0, externalProgramExecutor.ExitCode);
+            Assert.AreEqual("async_env_value", externalProgramExecutor.AllStdOutLines.Single());
+        }
+
+        private static ExternalProgramExecutorConfiguration CreateConfigurationWhichPrintsEnvironmentVariable(string variableName)
+        {
+            bool isWindows = System.OperatingSystem.IsWindows();
+            return new ExternalProgramExecutorConfiguration()
+            {
+                Program = isWindows ? "cmd" : "sh",
+                Argument = isWindows ? $"/c echo %{variableName}%" : $"-c \"echo ${variableName}\"",
+            };
+        }
+
+        [TestMethod]
+        [TestProperty(nameof(GRYLibrary.Core.Misc.TestKind), nameof(GRYLibrary.Core.Misc.TestKind.IntegrationTest))]
+        public void TestDetachedExecutionPassesDefinedEnvironmentVariableToTheChildProcess()
+        {
+            //arrange
+            using TemporaryDirectory temporaryDirectory = new();
+            string outputFile = Path.Combine(temporaryDirectory.TemporaryDirectoryPath, "env.txt");
+            bool isWindows = System.OperatingSystem.IsWindows();
+            string program = isWindows ? "cmd" : "sh";
+            string argument = isWindows
+                ? $"/c echo %MYENVVAR%>\"{outputFile}\""
+                : $"-c \"echo $MYENVVAR > '{outputFile}'\"";
+            ExternalProgramExecutor externalProgramExecutor = new(new ExternalProgramExecutorConfiguration()
+            {
+                Program = program,
+                Argument = argument,
+                EnvironmentVariables = new Dictionary<string, string>() { { "MYENVVAR", "detached_env_value" } },
+                WaitingState = new RunAsynchronously() { RunDetached = true },
+            });
+
+            //act
+            externalProgramExecutor.Run();
+
+            //assert
+            Core.Misc.Utilities.WaitUntilConditionIsTrue(() => File.Exists(outputFile) && new FileInfo(outputFile).Length > 0, TimeSpan.FromSeconds(30), "Wait until the detached process wrote the environment-variable to the file");
+            Assert.AreEqual("detached_env_value", File.ReadAllText(outputFile).Trim());
         }
 
         private static ExternalProgramExecutor CreateExecutorForALongRunningDetachedProgram()

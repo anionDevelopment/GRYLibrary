@@ -41,6 +41,12 @@ namespace GRYLibrary.Core.APIServer.BaseServices
             }
         }
         public TimeSpan AdditionalDelay { get; set; } = TimeSpan.FromSeconds(0);
+        /// <summary>Whether the first execution is done directly after the start, without waiting <see cref="AdditionalDelay"/> before it.</summary>
+        /// <remarks>
+        /// <see cref="AdditionalDelay"/> is the pause between two executions. Without this option it is also waited before the first
+        /// execution, so a service with a long pause does nothing for that long after every start of the application.
+        /// </remarks>
+        public bool ExecuteDirectlyAfterStart { get; set; } = false;
         protected readonly IGRYLog _Logger;
         private readonly ExecutionMode _ExecutionMode;
         protected abstract void Run();
@@ -69,10 +75,15 @@ namespace GRYLibrary.Core.APIServer.BaseServices
                     Task task = Task.Run(() =>
                     {
                         Thread.CurrentThread.Name = this.GetType().Name;
+                        bool isFirstIteration = true;
                         while (this.Enabled)
                         {
                             Thread.Sleep(TimeSpan.FromSeconds(1));
-                            Thread.Sleep(this.AdditionalDelay);//TODO make this interrupt if Enabled==false
+                            if (!(isFirstIteration && this.ExecuteDirectlyAfterStart))
+                            {
+                                Thread.Sleep(this.AdditionalDelay);//TODO make this interrupt if Enabled==false
+                            }
+                            isFirstIteration = false;
                             if (this.Enabled)
                             {
                                 this._Logger.Log($"Execute {this.GetType().Name}", LogLevel.Debug, false, false, true, false, false, this.Run);

@@ -46,6 +46,29 @@ namespace GRYLibrary.Core.ExecutePrograms
         internal string CMD { get; private set; }
         public delegate void ExecutionFinishedHandler(ExternalProgramExecutor sender, int exitCode);
         public event ExecutionFinishedHandler ExecutionFinishedEvent;
+        public delegate void OutputLineReceivedHandler(ExternalProgramExecutor sender, string line);
+        /// <summary>
+        /// Will be raised for each line the executed program writes to its standard-output-stream, at the moment the
+        /// line is received while the program is still running. The line is passed in the same normalized form in
+        /// which it is also added to <see cref="AllStdOutLines"/> (trimmed; empty lines are skipped). This allows a
+        /// caller to process the output incrementally instead of only after the execution has finished. The event is
+        /// only raised when <see cref="ExternalProgramExecutorConfiguration.RedirectStandardOutput"/> is enabled and it
+        /// is not raised for a detached execution.
+        /// </summary>
+        /// <remarks>
+        /// The event is raised on an internal thread. A handler for the standard-output-stream and a handler for the
+        /// standard-error-stream can therefore run concurrently to each other, so a handler must not assume to be
+        /// called on the caller's thread.
+        /// </remarks>
+        public event OutputLineReceivedHandler StandardOutputLineReceivedEvent;
+        /// <summary>
+        /// Will be raised for each line the executed program writes to its standard-error-stream, analogous to
+        /// <see cref="StandardOutputLineReceivedEvent"/>. The line is passed in the same normalized form in which it is
+        /// also added to <see cref="AllStdErrLines"/>. The event is only raised when
+        /// <see cref="ExternalProgramExecutorConfiguration.RedirectStandardError"/> is enabled and it is not raised for
+        /// a detached execution.
+        /// </summary>
+        public event OutputLineReceivedHandler StandardErrorLineReceivedEvent;
         private bool _Running = false;
         private bool _IsDetached = false;
         private TimeSpan _ExecutionDuration = default;
@@ -788,6 +811,7 @@ namespace GRYLibrary.Core.ExecutePrograms
                 {
                     this._AllStdOutLines.Add(line);
                 }
+                this.StandardOutputLineReceivedEvent?.Invoke(this, line);
                 if (this.Configuration.Verbosity is Verbosity.Full or Verbosity.Verbose)
                 {
                     this._NotLoggedOutputLines.Enqueue((LogLevel.Information, line));
@@ -804,6 +828,7 @@ namespace GRYLibrary.Core.ExecutePrograms
                 {
                     this._AllStdErrLines.Add(line);
                 }
+                this.StandardErrorLineReceivedEvent?.Invoke(this, line);
                 if (this.Configuration.Verbosity is Verbosity.Full or Verbosity.Verbose)
                 {
                     this._NotLoggedOutputLines.Enqueue((LogLevel.Error, line));

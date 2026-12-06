@@ -518,6 +518,40 @@ namespace GRYLibrary.Tests.Testcases
             Assert.AreEqual("detached_env_value", File.ReadAllText(outputFile).Trim());
         }
 
+        [TestMethod]
+        [TestProperty(nameof(GRYLibrary.Core.Misc.TestKind), nameof(GRYLibrary.Core.Misc.TestKind.IntegrationTest))]
+        public void TestStandardOutputLineReceivedEventIsRaisedForEachLine()
+        {
+            //arrange
+            bool isWindows = System.OperatingSystem.IsWindows();
+            string program = isWindows ? "cmd" : "sh";
+            string argument = isWindows
+                ? "/c echo line1& echo line2& echo line3"
+                : "-c \"echo line1; echo line2; echo line3\"";
+            ExternalProgramExecutor externalProgramExecutor = new(new ExternalProgramExecutorConfiguration()
+            {
+                Program = program,
+                Argument = argument,
+            });
+            List<string> receivedLines = new();
+            object receivedLinesLock = new();
+            externalProgramExecutor.StandardOutputLineReceivedEvent += (sender, line) =>
+            {
+                lock (receivedLinesLock)
+                {
+                    receivedLines.Add(line);
+                }
+            };
+
+            //act
+            externalProgramExecutor.Run();
+
+            //assert
+            Assert.AreEqual(0, externalProgramExecutor.ExitCode);
+            CollectionAssert.AreEqual(new List<string>() { "line1", "line2", "line3" }, receivedLines);
+            CollectionAssert.AreEqual(externalProgramExecutor.AllStdOutLines, receivedLines);
+        }
+
         private static ExternalProgramExecutor CreateExecutorForALongRunningDetachedProgram()
         {
             (string program, string argument) = TestUtilities.GetLongRunningProgram(60);

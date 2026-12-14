@@ -3,9 +3,9 @@
     <TargetFramework>net10.0</TargetFramework>
     <RuntimeIdentifiers>win-x64</RuntimeIdentifiers>
     <Authors>Marius Göcke</Authors>
-    <Version>2.1.16</Version>
-    <AssemblyVersion>2.1.16</AssemblyVersion>
-    <FileVersion>2.1.16</FileVersion>
+    <Version>2.1.17</Version>
+    <AssemblyVersion>2.1.17</AssemblyVersion>
+    <FileVersion>2.1.17</FileVersion>
     <SelfContained>false</SelfContained>
     <IsPackable>false</IsPackable>
     <PreserveCompilationContext>false</PreserveCompilationContext>

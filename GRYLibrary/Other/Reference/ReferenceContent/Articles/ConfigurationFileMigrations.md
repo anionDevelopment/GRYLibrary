@@ -89,8 +89,8 @@ apiServerConfiguration.SetInitializationInformationAction = (initializationInfor
 
 ## Internal migrations of GRYLibrary
 
-| Migration         | Change                                                                                                                                                        |
-| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Migration         | Change                                                                                                                                                                             |
+| ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `Migration000001` | `DRequestLoggingConfiguration`: `MaximalLengthofRequestBodies` renamed to `MaximalLengthOfRequestBodies`, `LoggedHTTPRequeustHeader` renamed to `LoggedHTTPRequestHeader` (v2.1.7) |
 
 A developer of GRYLibrary who renames, moves or removes a persisted property adds an internal migration to `GRYLibrary/APIServer/Settings/Configuration/ConfigurationFileMigrations` and to this table.

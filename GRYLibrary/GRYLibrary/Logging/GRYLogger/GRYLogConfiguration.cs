@@ -34,6 +34,11 @@ namespace GRYLibrary.Core.Logging.GRYLogger
         public LoggedMessageTypeConfiguration GetLoggedMessageTypesConfigurationByLogLevel(LogLevel logLevel);
         public void Initialize();
         public void SetEnabledOfAllLogTargets(bool writeOutputToConsole);
+
+        /// <summary>
+        /// Sets the rotation-interval and the retention-period of the rotated logfiles for all <see cref="LogFile"/>-targets of this configuration.
+        /// </summary>
+        public void SetRotationOfLogFiles(TimeSpan? rotationInterval, uint retentionOfRotatedLogFilesInDays);
     }
     /// <inheritdoc cref="IGRYLogConfiguration"/>
     public sealed class GRYLogConfiguration : IGRYLogConfiguration
@@ -125,6 +130,18 @@ namespace GRYLibrary.Core.Logging.GRYLogger
             foreach (GRYLogTarget item in this.LogTargets)
             {
                 item.Enabled = newEnabledValue;
+            }
+        }
+
+        public void SetRotationOfLogFiles(TimeSpan? rotationInterval, uint retentionOfRotatedLogFilesInDays)
+        {
+            foreach (GRYLogTarget logTarget in this.LogTargets)
+            {
+                if (logTarget is LogFile logFile)
+                {
+                    logFile.RotationInterval = rotationInterval;
+                    logFile.RetentionOfRotatedLogFilesInDays = retentionOfRotatedLogFilesInDays;
+                }
             }
         }
 

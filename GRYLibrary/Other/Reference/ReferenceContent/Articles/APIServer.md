@@ -84,3 +84,16 @@ The counters are kept in memory. They are lost when the application restarts and
 ## Migrations of the configuration-file
 
 When a persisted property is renamed, moved or removed, existing configuration-files have to be migrated before they are loaded. How GRYLibrary does that and how an application adds its own migrations is described in the article [ConfigurationFileMigrations](./ConfigurationFileMigrations.md).
+
+## Permissions of access-tokens
+
+An application which offers access-tokens with restricted permissions can declare at its actions what they require:
+
+- `[ReadOnlyOperation]` marks an action which only reads data. An action without this attribute is treated as an action which modifies data.
+- `[RetrievesSensitiveData]` marks an action which returns sensitive data. An action without this attribute is treated as an action which does not return sensitive data.
+
+`AccessTokenPermissions` contains the permissions of an access-token (`IsAllowedToModify` and `IsAllowedToRetrieveSensitiveData`).
+`AccessTokenPermissionCheck.IsPermitted(action, permissions)` returns whether an access-token with these permissions is permitted to call the action: an action which modifies data requires `IsAllowedToModify` and an action which returns sensitive data requires `IsAllowedToRetrieveSensitiveData`.
+
+The attributes only declare the requirements.
+The application itself decides where it stores the permissions of its access-tokens and calls the check, for example in its authentication-middleware.

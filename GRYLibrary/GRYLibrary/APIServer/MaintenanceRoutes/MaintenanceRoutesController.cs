@@ -126,6 +126,7 @@ namespace GRYLibrary.Core.APIServer.MaintenanceRoutes
 
         [HttpGet]
         [Route(nameof(Metrics))]
+        [RequiresMetricsAPIKey]
         public virtual IActionResult Metrics()
         {
             if (!this.EndpointEnabled(this._MaintenanceRoutesInformation.EnableEndpointMetrics, out IActionResult? disabledResult))

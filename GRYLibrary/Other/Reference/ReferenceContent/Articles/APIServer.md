@@ -45,6 +45,42 @@ applicationConfiguration.CommonRoutesInformation = new CommonRoutesInformation()
 
 Which routes exist is decided while the application starts (`CommonRoutesConvention`), so a link which is set later has no effect on it.
 
+## Protecting the metrics with an api-key
+
+The maintenance-route `/API/Other/Maintenance/Metrics` can be protected with an api-key which is valid for nothing else.
+The operator defines it as `MetricsAPIKey` in the `MaintenanceRoutesInformation` of the configuration-file.
+A request has to contain it as bearer-token (`Authorization: Bearer <api-key>`).
+Every other request is rejected with the status-code 401, which reveals neither the reason nor whether the endpoint is enabled.
+
+If no api-key is configured, the application decides what happens:
+
+| `HostMaintenanceRoutes.MetricsRequireAPIKey` | No api-key is configured               | An api-key is configured |
+| -------------------------------------------- | -------------------------------------- | ------------------------ |
+| `false` (default)                            | The metrics are returned to everybody. | The api-key is required. |
+| `true`                                       | Every request is rejected.             | The api-key is required. |
+
+Set `MetricsRequireAPIKey` to `true` if the application is reachable from the outside, so that an incomplete configuration-file does not make the metrics public:
+
+```csharp
+initializationInformation.ApplicationConstants.HostMaintenanceInformation = new HostMaintenanceRoutes()
+{
+    MetricsRequireAPIKey = true
+};
+```
+
+The endpoint itself still has to be enabled with `EnableEndpointMetrics`.
+
+Prometheus sends the api-key with this configuration:
+
+```yaml
+scrape_configs:
+  - job_name: example
+    metrics_path: /API/Other/Maintenance/Metrics
+    authorization:
+      type: Bearer
+      credentials_file: /path/to/file-with-the-api-key
+```
+
 ## Values which have to be hard to guess
 
 `Utilities.GenerateSecureRandomValue(int amountOfCharacters = 32)` creates a hexadecimal value whose bytes come from the random-generator of the operating-system.

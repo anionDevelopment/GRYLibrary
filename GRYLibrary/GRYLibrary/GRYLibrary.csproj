@@ -3,9 +3,9 @@
     <TargetFramework>net10.0</TargetFramework>
     <RuntimeIdentifiers>win-x64</RuntimeIdentifiers>
     <Authors>Marius Göcke</Authors>
-    <Version>2.1.18</Version>
-    <AssemblyVersion>2.1.18</AssemblyVersion>
-    <FileVersion>2.1.18</FileVersion>
+    <Version>2.1.19</Version>
+    <AssemblyVersion>2.1.19</AssemblyVersion>
+    <FileVersion>2.1.19</FileVersion>
     <SelfContained>false</SelfContained>
     <IsPackable>false</IsPackable>
     <PreserveCompilationContext>false</PreserveCompilationContext>
@@ -91,6 +91,7 @@
     <PackageReference Include="System.Text.Encodings.Web" Version="[10.0.3]" />
     <PackageReference Include="System.Text.RegularExpressions" Version="[4.3.1]" />
     <PackageReference Include="TagLibSharp" Version="[2.3.0]" />
+    <PackageReference Include="YamlDotNet" Version="[18.1.2]" />
   </ItemGroup>
   <ItemGroup>
     <EmbeddedResource Include="APIServer\Settings\Configuration\ConfigurationFileMigrations\*.xslt" LogicalName="GRYLibrary.Core.APIServer.ConfigurationFileMigrations.%(Filename)%(Extension)" />

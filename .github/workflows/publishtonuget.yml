@@ -1,0 +1,35 @@
+name: publishtonuget
+# Publishes the NuGet-packages which are contained in the artifacts of an existing release. Nothing is built here.
+# The trusted-publishing-mechanism of nuget.org is used: the job proves its identity with a token of GitHub and gets a key which is only valid temporarily.
+# So no api-key has to be stored anywhere. The policy at nuget.org refers to the name of this file and to the name of the environment.
+on:
+  workflow_dispatch:
+    inputs:
+      Tag:
+        description: "Tag of the release whose NuGet-packages should be published (e.g. v1.2.3)."
+        required: true
+jobs:
+  publish-to-nuget:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: nuget
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - name: Download artifacts of the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.Tag }}
+        run: gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern "*_Artifacts_$TAG.zip" --output artifacts.zip
+      - name: Extract packages
+        run: unzip -j artifacts.zip "*/BuildResult_NuGet/*.nupkg" -d packages
+      - name: Sign in to nuget.org
+        id: login
+        uses: NuGet/login@8d196754b4036150537f80ac539e15c2f1028841 # v1.2.0
+        with:
+          user: anionDev
+      - name: Push packages
+        env:
+          NUGET_API_KEY: ${{ steps.login.outputs.NUGET_API_KEY }}
+        run: dotnet nuget push "packages/*.nupkg" --source https://api.nuget.org/v3/index.json --api-key "$NUGET_API_KEY"
